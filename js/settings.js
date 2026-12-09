@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = {
   fillerWithinDb: 14,      // untranscribed sound this close to speech level = possible filler
   wordPad: 0.03,           // extra trimmed around a cut word, seconds
   autoPlayNext: true,      // Next/Prev plays the spot
+  layout: 'horizontal',    // or 'vertical': waveforms as columns down the left
   showBreaths: false,
   showSounds: true,
   showPauses: true,

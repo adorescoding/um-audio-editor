@@ -10,6 +10,19 @@
 import { app, emit, on, setView, category, itemStatus, fmtTime, threshold, itemByKey } from './app.js';
 
 const CUT = '#d64545';
+
+// In the vertical layout time runs down the screen instead of across. The
+// drawing code is written for "time along x"; for vertical it gets a
+// transform that swaps x and y, and only text is drawn separately (upright).
+const vertical = () => app.settings.layout === 'vertical';
+
+// Pointer position along the time axis, the axis's length, and across it.
+function axisPos(canvas, e) {
+  const r = canvas.getBoundingClientRect();
+  return vertical()
+    ? { pos: e.clientY - r.top, len: r.height, cross: e.clientX - r.left }
+    : { pos: e.clientX - r.left, len: r.width, cross: e.clientY - r.top };
+}
 const HANDLE_PX = 7;
 
 function dbScale() {
@@ -26,8 +39,12 @@ function setupCanvas(canvas) {
   const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const g = canvas.getContext('2d');
+  if (vertical()) {
+    g.setTransform(0, dpr, dpr, 0, 0, 0); // logical x -> down, y -> right
+    return { g, w: r.height, h: r.width, dpr };
+  }
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { g, w: r.width, h: r.height };
+  return { g, w: r.width, h: r.height, dpr };
 }
 
 // Max over a span of frames, for drawing.
@@ -85,8 +102,8 @@ export class Overview {
   }
 
   tOf(e) {
-    const r = this.canvas.getBoundingClientRect();
-    return Math.max(0, Math.min(app.duration, (e.clientX - r.left) / r.width * app.duration));
+    const a = axisPos(this.canvas, e);
+    return Math.max(0, Math.min(app.duration, a.pos / a.len * app.duration));
   }
 
   down(e) {
@@ -111,18 +128,19 @@ export class Overview {
     const D = app.duration;
     const x = (t) => t / D * w;
     // The waveform itself only changes with the file; cache it.
-    if (!this.cache || this.cache.w !== w || this.cache.h !== h || this.cache.lo !== dbScale().lo) {
+    const V = vertical();
+    if (!this.cache || this.cache.w !== w || this.cache.h !== h || this.cache.lo !== dbScale().lo || this.cache.V !== V) {
       const off = document.createElement('canvas');
-      const dpr = window.devicePixelRatio || 1;
-      off.width = Math.round(w * dpr); off.height = Math.round(h * dpr);
+      off.width = this.canvas.width; off.height = this.canvas.height;
       const og = off.getContext('2d');
-      og.setTransform(dpr, 0, 0, dpr, 0, 0);
+      og.setTransform(g.getTransform());
       drawWave(og, 0, Math.round(w), 10, h - 12, 0, D);
-      this.cache = { canvas: off, w, h, lo: dbScale().lo };
+      this.cache = { canvas: off, w, h, lo: dbScale().lo, V };
     }
     g.clearRect(0, 0, w, h);
     g.fillStyle = '#f6f8fb'; g.fillRect(0, 0, w, h);
-    g.drawImage(this.cache.canvas, 0, 0, w, h);
+    // Copied pixel for pixel: under the swapped transform it would flip.
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.cache.canvas, 0, 0); g.restore();
 
     // Cuts
     for (const c of app.edits.cuts) {
@@ -189,16 +207,15 @@ export class Detail {
     window.addEventListener('resize', () => this.draw());
   }
 
-  get w() { return this.canvas.getBoundingClientRect().width; }
+  get w() { const r = this.canvas.getBoundingClientRect(); return vertical() ? r.height : r.width; }
   xOf(t) { return (t - app.view.start) / (app.view.end - app.view.start) * this.w; }
-  tOf(clientX) {
-    const r = this.canvas.getBoundingClientRect();
-    return app.view.start + (clientX - r.left) / r.width * (app.view.end - app.view.start);
+  tOf(e) {
+    const a = axisPos(this.canvas, e);
+    return app.view.start + a.pos / a.len * (app.view.end - app.view.start);
   }
 
   hit(e) {
-    const r = this.canvas.getBoundingClientRect();
-    const px = e.clientX - r.left;
+    const px = axisPos(this.canvas, e).pos;
     for (const c of app.edits.cuts) {
       if (c.end < app.view.start || c.start > app.view.end) continue;
       const xs = this.xOf(c.start), xe = this.xOf(c.end);
@@ -210,7 +227,7 @@ export class Detail {
       if (Math.abs(px - xs) <= HANDLE_PX) return { type: 'sel', edge: 'start' };
       if (Math.abs(px - xe) <= HANDLE_PX) return { type: 'sel', edge: 'end' };
     }
-    const t = this.tOf(e.clientX);
+    const t = this.tOf(e);
     const c = app.edits.cutAt(t);
     if (c) return { type: 'cut', cut: c };
     return { type: 'none', t };
@@ -218,14 +235,15 @@ export class Detail {
 
   hover(e) {
     if (!app.env) return;
-    this.hoverT = this.tOf(e.clientX);
+    this.hoverT = this.tOf(e);
     if (!this.drag) {
       const h = this.hit(e);
       this.canvas.style.cursor = h.type === 'handle' || h.type === 'sel' ? 'ew-resize' : h.type === 'cut' ? 'pointer' : 'text';
     }
-    const r = this.canvas.getBoundingClientRect();
+    const ap = axisPos(this.canvas, e);
     this.tip.hidden = false;
-    this.tip.style.left = `${e.clientX - r.left + 10}px`;
+    if (vertical()) { this.tip.style.left = '6px'; this.tip.style.top = `${ap.pos + 12}px`; }
+    else { this.tip.style.top = ''; this.tip.style.left = `${ap.pos + 10}px`; }
     let txt = fmtTime(this.hoverT, true);
     const item = this.itemAt(this.hoverT);
     if (item) txt += ` · ${category(item.cat)?.name ?? ''}`;
@@ -246,7 +264,7 @@ export class Detail {
     e.preventDefault();
     this.canvas.setPointerCapture(e.pointerId);
     const h = this.hit(e);
-    const x0 = e.clientX;
+    const x0 = axisPos(this.canvas, e).pos;
     if (h.type === 'handle') {
       app.selectedCut = h.cut.id;
       app.edits.checkpoint();
@@ -263,7 +281,7 @@ export class Detail {
       this.drag = { kind: 'select', t0: h.t, x0 };
     }
     const move = (ev) => {
-      const t = Math.max(0, Math.min(app.duration, this.tOf(ev.clientX)));
+      const t = Math.max(0, Math.min(app.duration, this.tOf(ev)));
       const d = this.drag;
       if (!d) return;
       if (d.kind === 'handle') {
@@ -276,7 +294,7 @@ export class Detail {
         if (d.edge === 'start') app.selection = { start: Math.min(t, s.end - 0.01), end: s.end };
         else app.selection = { start: s.start, end: Math.max(t, s.start + 0.01) };
         emit('selection');
-      } else if (d.kind === 'select' && Math.abs(ev.clientX - d.x0) > 3) {
+      } else if (d.kind === 'select' && Math.abs(axisPos(this.canvas, ev).pos - d.x0) > 3) {
         app.selection = { start: Math.min(d.t0, t), end: Math.max(d.t0, t) };
         app.selectedCut = null;
         emit('selection');
@@ -289,7 +307,7 @@ export class Detail {
       cancelAnimationFrame(this.scrollRaf);
       const d = this.drag;
       this.drag = null;
-      if (d?.kind === 'select' && Math.abs(ev.clientX - d.x0) <= 3) {
+      if (d?.kind === 'select' && Math.abs(axisPos(this.canvas, ev).pos - d.x0) <= 3) {
         // A click: move the playhead; clicking a found spot makes it current.
         app.selection = null;
         app.selectedCut = null;
@@ -307,11 +325,10 @@ export class Detail {
 
   // Dragging near either edge scrolls the view.
   edgeScroll(ev) {
-    const r = this.canvas.getBoundingClientRect();
-    const px = ev.clientX - r.left;
+    const { pos: px, len } = axisPos(this.canvas, ev);
     cancelAnimationFrame(this.scrollRaf);
     const zone = 24;
-    const dir = px < zone ? -1 : px > r.width - zone ? 1 : 0;
+    const dir = px < zone ? -1 : px > len - zone ? 1 : 0;
     if (!dir) return;
     const span = app.view.end - app.view.start;
     const stepT = span * 0.02 * dir;
@@ -326,7 +343,7 @@ export class Detail {
     e.preventDefault();
     const span = app.view.end - app.view.start;
     if (e.ctrlKey || e.metaKey) {
-      const t = this.tOf(e.clientX);
+      const t = this.tOf(e);
       const k = Math.exp(e.deltaY * 0.0025);
       const ns = Math.max(1.5, Math.min(app.duration, span * k));
       const f = (t - app.view.start) / span;
@@ -348,10 +365,18 @@ export class Detail {
     if (!app.env) return;
     const cv = setupCanvas(this.canvas);
     if (!cv) return;
-    const { g, w, h } = cv;
+    const { g, w, h, dpr } = cv;
+    const V = vertical();
+    // Upright text at a point given in time-axis coordinates. In vertical,
+    // `along` is where the text's top sits and `cross` its left edge.
+    const text = (str, along, cross) => {
+      if (!V) { g.fillText(str, along, cross); return; }
+      g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.textBaseline = 'top';
+      g.fillText(str, cross, along); g.restore();
+    };
     const { start: t0, end: t1 } = app.view;
     const x = (t) => (t - t0) / (t1 - t0) * w;
-    const wordsH = app.words.length ? 22 : 0;
+    const wordsH = app.words.length ? (V ? 86 : 22) : 0;
     const top = 14, waveH = h - top - wordsH - 4;
 
     g.clearRect(0, 0, w, h);
@@ -383,7 +408,8 @@ export class Detail {
     for (let t = Math.ceil(t0 / gridStep) * gridStep; t <= t1; t += gridStep) {
       const px = Math.round(x(t)) + 0.5;
       g.fillStyle = '#eef1f5'; g.fillRect(px, top, 1, waveH);
-      g.fillStyle = '#8795a8'; g.fillText(fmtTime(t, gridStep < 1), px + 3, top + 10);
+      g.fillStyle = '#8795a8';
+      V ? text(fmtTime(t, gridStep < 1), px + 2, top + 2) : text(fmtTime(t, gridStep < 1), px + 3, top + 10);
     }
 
     // Wave, dimmed where cut
@@ -416,9 +442,10 @@ export class Detail {
         g.fillRect(hx - 1.5, mid - 8, 1, 16);
         g.fillRect(hx + 0.5, mid - 8, 1, 16);
       }
-      if (xe - xs > 46) {
+      if (xe - xs > (V ? 16 : 46)) {
         g.fillStyle = CUT; g.font = '600 10px system-ui, sans-serif';
-        g.fillText(`cut ${(c.end - c.start).toFixed(2)}s`, xs + 6, top + waveH - 6);
+        const label = `cut ${(c.end - c.start).toFixed(2)}s`;
+        V ? text(label, xs + 3, top + waveH - 48) : text(label, xs + 6, top + waveH - 6);
       }
     }
 
@@ -435,7 +462,7 @@ export class Detail {
     if (wordsH) {
       const y = h - wordsH;
       g.fillStyle = '#f6f8fb'; g.fillRect(0, y, w, wordsH);
-      g.font = '12px system-ui, sans-serif';
+      g.font = V ? '11.5px system-ui, sans-serif' : '12px system-ui, sans-serif';
       let lastRight = -Infinity;
       const catColor = new Map();
       for (const cat of app.categories) if (cat.kind === 'word' && cat.show) for (const it of cat.items) for (let k = it.first; k <= it.last; k++) catColor.set(k, cat.color);
@@ -451,11 +478,19 @@ export class Detail {
         if (col) { g.fillStyle = col; g.globalAlpha = 0.25; g.fillRect(xs, y + 2, Math.max(2, xe - xs), wordsH - 4); g.globalAlpha = 1; }
         g.fillStyle = '#c5cfdb'; g.fillRect(xs, y + 2, 1, wordsH - 4);
         const tw = g.measureText(wd.text).width;
-        if (xs + 3 > lastRight + 4) {
+        // How much of the time axis the label takes: its width across, or
+        // one line of text down.
+        const extent = V ? 13 : tw;
+        if (xs + 3 > lastRight + (V ? 1 : 4)) {
           g.fillStyle = cut ? '#b9a0a0' : '#243447';
-          g.fillText(wd.text, xs + 3, y + 15);
-          if (cut) { g.fillRect(xs + 3, y + 11, tw, 1); }
-          lastRight = xs + 3 + tw;
+          if (V) {
+            text(wd.text, xs + 1, y + 5);
+            if (cut) { g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillRect(y + 5, xs + 7, Math.min(tw, wordsH - 8), 1); g.restore(); }
+          } else {
+            text(wd.text, xs + 3, y + 15);
+            if (cut) g.fillRect(xs + 3, y + 11, tw, 1);
+          }
+          lastRight = xs + 3 + extent;
         }
       }
     }

@@ -101,7 +101,7 @@ function showEditor() {
   emit('view');
   sidebar.show('review');
   updateTop();
-  requestAnimationFrame(() => { overview.cache = null; overview.draw(); detail.draw(); });
+  applyLayout();
 }
 
 function wireEditor() {
@@ -112,6 +112,10 @@ function wireEditor() {
   $('zoomIn').addEventListener('click', () => detail.zoom(0.6));
   $('zoomOut').addEventListener('click', () => detail.zoom(1 / 0.6));
   $('helpBtn').addEventListener('click', () => $('helpDlg').showModal());
+  $('layoutBtn').addEventListener('click', () => {
+    updateSettings({ layout: app.settings.layout === 'vertical' ? 'horizontal' : 'vertical' });
+    applyLayout();
+  });
   $('exportBtn').addEventListener('click', openExport);
   $('closeBtn').addEventListener('click', () => {
     stopPlayback();
@@ -129,6 +133,13 @@ function wireEditor() {
   window.addEventListener('keydown', keydown);
   window.addEventListener('beforeunload', () => { stopPlayback(); });
   requestAnimationFrame(frame);
+}
+
+// Waveforms across the top, or as columns down the left side.
+function applyLayout() {
+  $('editor').classList.toggle('vertical', app.settings.layout === 'vertical');
+  // Redraw once the new sizes have been laid out.
+  requestAnimationFrame(() => { overview.cache = null; overview.draw(); detail.draw(); });
 }
 
 function setHearEdits(v) {
