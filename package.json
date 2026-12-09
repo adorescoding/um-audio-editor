@@ -1,0 +1,9 @@
+{
+  "name": "podcast-editor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.js",
+    "test": "node tools/test.js"
+  }
+}

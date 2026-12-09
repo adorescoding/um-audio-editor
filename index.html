@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Podcast Editor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='11' y='3' width='10' height='17' rx='5' fill='%233d5a80'/%3E%3Cpath d='M7 15a9 9 0 0 0 18 0M16 24v5M11 29h10' stroke='%233d5a80' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ── Start screen ─────────────────────────────────────────────── -->
+<main id="start" class="start">
+  <div class="start-card">
+    <h1>Podcast Editor</h1>
+    <p class="lede">Find the ums, the likes and the long pauses in an episode, listen to each one, and cut what you don't want.</p>
+
+    <div id="drop" class="drop" tabindex="0">
+      <div class="slots">
+        <div class="slot" id="slotAudio">
+          <div class="slot-k">Episode audio</div>
+          <div class="slot-v" id="audioName">MP3, WAV, M4A…</div>
+          <button class="btn" id="pickAudio">Choose audio</button>
+        </div>
+        <div class="slot" id="slotCaps">
+          <div class="slot-k">Transcript <span class="opt">optional</span></div>
+          <div class="slot-v" id="capsName">.vtt or .srt</div>
+          <button class="btn ghost" id="pickCaps">Choose transcript</button>
+        </div>
+      </div>
+      <p class="drop-hint">…or drop both files here at once.</p>
+    </div>
+    <input type="file" id="audioInput" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.opus,.flac,.mp4,.mov,.webm" hidden>
+    <input type="file" id="capsInput" accept=".vtt,.srt,.txt" hidden>
+
+    <button class="btn primary big" id="openBtn" disabled>Open episode</button>
+    <p id="startStatus" class="status" role="status"></p>
+
+    <details class="help">
+      <summary>Don't have a transcript? Getting one from YouTube</summary>
+      <ol>
+        <li>Upload the episode to YouTube as an <b>Unlisted</b> or <b>Private</b> video. If it's audio only, turn it into a
+          video first (any video editor can put audio over a still image).</li>
+        <li>Wait for YouTube to make automatic captions. This can take from a few minutes to a few hours.</li>
+        <li>In <b>YouTube Studio</b>, open <b>Subtitles</b>, pick the video, and find the <b>English (Automatic)</b> row.</li>
+        <li>Use its <b>⋮</b> menu or <b>Options</b> to <b>Download</b> it as <b>.vtt</b> (or .srt).</li>
+        <li>Open it here alongside the original audio file.</li>
+      </ol>
+      <p>Without a transcript you can still find pauses and breaths, and level the volume. Only the word lists need one.</p>
+    </details>
+    <p class="privacy">Everything happens in this browser tab. Your audio is never uploaded anywhere.</p>
+  </div>
+</main>
+
+<!-- ── Editor ───────────────────────────────────────────────────── -->
+<div id="editor" class="editor" hidden>
+  <header class="top">
+    <div class="brand">Podcast Editor</div>
+    <div class="file" id="fileName"></div>
+    <div class="transport">
+      <button class="btn icon" id="playBtn" title="Play / pause (Space)">▶</button>
+      <div class="clock"><span id="clockNow">0:00</span> <span class="dim">/ <span id="clockLen">0:00</span></span></div>
+      <label class="check small" title="H"><input type="checkbox" id="hearEdits"> Hear cuts</label>
+    </div>
+    <div class="spacer"></div>
+    <div class="edited" id="editedInfo"></div>
+    <button class="btn ghost" id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
+    <button class="btn ghost" id="redoBtn" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+    <button class="btn ghost" id="helpBtn" title="Keyboard shortcuts (?)">?</button>
+    <button class="btn ghost" id="closeBtn" title="Open another episode">Open…</button>
+    <button class="btn primary" id="exportBtn">Export</button>
+  </header>
+
+  <div class="waves">
+    <canvas id="overview" class="overview"></canvas>
+    <div class="detail-wrap">
+      <canvas id="detail" class="detail"></canvas>
+      <div id="tip" class="tip" hidden></div>
+      <div class="zoom">
+        <button class="btn tiny ghost" id="zoomOut" title="Zoom out (−)">−</button>
+        <button class="btn tiny ghost" id="zoomIn" title="Zoom in (+)">+</button>
+      </div>
+      <div id="selBar" class="selbar" hidden></div>
+    </div>
+    <div class="wave-hint">Drag across the waveform to select, then press <kbd>X</kbd> to cut. Drag a red handle to move a cut's edge. Ctrl+scroll to zoom.</div>
+  </div>
+
+  <div class="body">
+    <section class="transcript" id="transcript"></section>
+    <aside class="side" id="side">
+      <nav class="tabs">
+        <button data-tab="review" class="active">Review</button>
+        <button data-tab="lists">Word lists</button>
+        <button data-tab="settings">Settings</button>
+        <button data-tab="volume">Volume</button>
+      </nav>
+      <div class="pane" id="pane-review"></div>
+      <div class="pane" id="pane-lists" hidden></div>
+      <div class="pane" id="pane-settings" hidden></div>
+      <div class="pane" id="pane-volume" hidden></div>
+    </aside>
+  </div>
+</div>
+
+<!-- ── Dialogs ──────────────────────────────────────────────────── -->
+<dialog id="exportDlg" class="dlg">
+  <form method="dialog">
+    <h2>Export</h2>
+    <div class="exp">
+      <div>
+        <h4>Edited audio <span class="dim">(.wav)</span></h4>
+        <p>The episode with every cut made<span id="expLevelNote"></span>. Opens in Audacity, GarageBand, or anything else.</p>
+      </div>
+      <button type="button" class="btn primary" id="expWav">Download</button>
+    </div>
+    <div class="exp">
+      <div>
+        <h4>Cuts as Audacity labels <span class="dim">(.txt)</span></h4>
+        <p>To make the cuts in Audacity yourself: open the <b>original</b> audio, then <b>File › Import › Labels…</b> and pick
+          this file. Each cut shows as a labelled region. Select everything (<b>Ctrl+A</b>), then
+          <b>Edit › Labeled Audio › Delete</b> removes them all at once.</p>
+      </div>
+      <button type="button" class="btn" id="expLabels">Download</button>
+    </div>
+    <div class="exp">
+      <div>
+        <h4>Everything found, as Audacity labels <span class="dim">(.txt)</span></h4>
+        <p>Every filler, pause and sound this found, cut or not, so you can go through them in Audacity.</p>
+      </div>
+      <button type="button" class="btn" id="expFound">Download</button>
+    </div>
+    <div class="exp" id="expVttRow">
+      <div>
+        <h4>Edited transcript <span class="dim">(.vtt)</span></h4>
+        <p>Captions re-timed to match the edited audio, with cut words left out.</p>
+      </div>
+      <button type="button" class="btn" id="expVtt">Download</button>
+    </div>
+    <div class="exp">
+      <div>
+        <h4>Project backup <span class="dim">(.json)</span></h4>
+        <p>Your work is saved in this browser automatically. A backup lets you carry it to another computer or browser.</p>
+      </div>
+      <span class="stack"><button type="button" class="btn ghost" id="expProject">Save</button>
+        <button type="button" class="btn ghost" id="impProject">Open…</button></span>
+    </div>
+    <input type="file" id="projectInput" accept=".json" hidden>
+    <p id="expStatus" class="status"></p>
+    <div class="dlg-foot"><button class="btn">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="helpDlg" class="dlg">
+  <form method="dialog">
+    <h2>Keyboard shortcuts</h2>
+    <table class="keys">
+      <tr><td><kbd>Space</kbd></td><td>Play / pause from the playhead</td></tr>
+      <tr><td><kbd>N</kbd> / <kbd>P</kbd></td><td>Next / previous spot in the list you're stepping through</td></tr>
+      <tr><td><kbd>L</kbd></td><td>Listen to the current spot again</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Cut the current spot (or restore it if it's cut)</td></tr>
+      <tr><td><kbd>S</kbd></td><td>Shorten the current pause</td></tr>
+      <tr><td><kbd>K</kbd></td><td>Keep the current spot (skip it from now on)</td></tr>
+      <tr><td><kbd>X</kbd></td><td>Cut the selection / restore the selected cut</td></tr>
+      <tr><td><kbd>H</kbd></td><td>Switch between hearing the cuts and the original</td></tr>
+      <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>Zoom the waveform</td></tr>
+      <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Move the playhead 2 seconds</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Clear the selection</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> to redo)</td></tr>
+    </table>
+    <p class="small">On a Mac, use <kbd>⌘</kbd> where it says Ctrl.</p>
+    <div class="dlg-foot"><button class="btn">Close</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
