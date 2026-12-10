@@ -309,7 +309,9 @@ $('expWav').addEventListener('click', async (e) => {
     const blob = await renderWav(app.source, app.edits.kept(), {
       gain, hop: app.env.hop,
       write: stream ? async (buf) => { bytes += buf.byteLength; await stream.write(buf); } : undefined,
-      onProgress: async (f) => { status.textContent = `Building the audio… ${Math.round(f * 100)}%`; await new Promise((r) => setTimeout(r, 0)); },
+      // No setTimeout to yield here: the reads already do, and Chrome slows
+      // timers to as little as once a minute while the tab is in the background.
+      onProgress: (f) => { status.textContent = `Building the audio… ${Math.round(f * 100)}%`; },
     });
     if (stream) { await stream.close(); stream = null; }
     else { bytes = blob.size; download(blob, name); }

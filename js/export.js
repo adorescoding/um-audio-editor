@@ -31,6 +31,7 @@ export async function renderWav(source, segments, { gain = null, hop = 0.01, xfa
   let carry = null;
   let done = 0;
   const step = PIECE_SECONDS * sr;
+  const read = sequentialReader(source, Math.round(PIECE_SECONDS * 1.5 * sr));
 
   for (let k = 0; k < segs.length; k++) {
     const { a, b } = segs[k];
@@ -44,7 +45,7 @@ export async function renderWav(source, segments, { gain = null, hop = 0.01, xfa
 
     for (let p = a; p < b; p += step) {
       const q = Math.min(b, p + step), n = q - p;
-      const data = await source.read(p, q);
+      const data = await read(p, q);
       const out = new Int16Array(n * nc);
       for (let i = 0; i < n; i++) {
         const s = p + i, h = s - a;
@@ -62,7 +63,7 @@ export async function renderWav(source, segments, { gain = null, hop = 0.01, xfa
       if (onProgress) await onProgress(done / total);
     }
 
-    const tail = tailN ? await source.read(b, b + tailN) : null;
+    const tail = tailN ? await read(b, b + tailN) : null;
     carry = Array.from({ length: nc }, () => new Float32Array(tailN));
     for (let i = 0; i < tailN; i++) {
       const s = b + i;
@@ -73,6 +74,51 @@ export async function renderWav(source, segments, { gain = null, hop = 0.01, xfa
   }
   if (onProgress) await onProgress(1);
   return write ? null : new Blob(parts, { type: 'audio/wav' });
+}
+
+// Export asks for audio in order: kept parts, and the little tails into each
+// cut. Reading the original in windows, each decoded once, with the next
+// few decoding (side by side) while this one is used, is far quicker than
+// decoding afresh for each of what can be a thousand short kept parts.
+const READ_AHEAD = 4;
+
+function sequentialReader(source, size) {
+  let w0 = 0, w1 = 0, win = null;
+  let queue = [];   // { w0, w1, promise }: the windows after this one, in order
+  const fetch = (a, b = a + size) => {
+    const promise = source.read(a, b);
+    promise.catch(() => {});   // if it's never used, its failure doesn't matter
+    return { w0: a, w1: b, promise };
+  };
+  const fill = () => {
+    let end = queue.length ? queue[queue.length - 1].w1 : w1;
+    while (queue.length < READ_AHEAD && end < source.length) { queue.push(fetch(end)); end += size; }
+  };
+  return async (s0, s1) => {
+    if (s0 >= w0 && s1 <= w1) return win.map((ch) => ch.subarray(s0 - w0, s1 - w0));
+    const head = queue[0];
+    if (s0 >= w0 && s0 < w1 && head && head.w0 === w1 && s1 <= head.w1) {
+      // Runs over into the next window: join the end of this one to it.
+      queue.shift();
+      const next = await head.promise;
+      win = win.map((ch, c) => {
+        const joined = new Float32Array(head.w1 - s0);
+        joined.set(ch.subarray(s0 - w0));
+        joined.set(next[c], w1 - s0);
+        return joined;
+      });
+      w0 = s0; w1 = head.w1;
+    } else {
+      // Skip windows a long cut jumped over; use the one holding s0 if it's queued.
+      while (queue.length && queue[0].w1 <= s0) queue.shift();
+      let next = queue.length && s0 >= queue[0].w0 && s1 <= queue[0].w1 ? queue.shift() : null;
+      if (!next) { queue = []; next = fetch(s0, Math.max(s1, s0 + size)); }
+      ({ w0, w1 } = next);
+      win = await next.promise;
+    }
+    fill();
+    return win.map((ch) => ch.subarray(s0 - w0, s1 - w0));
+  };
 }
 
 function wavHeader(frames, nc, sr) {

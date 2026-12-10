@@ -201,6 +201,35 @@ await t('WAV export written in pieces matches the Blob', async () => {
   assert.equal(new DataView(whole.buffer).getUint32(40, true) / 2, Math.round(16.5 * SR));
 });
 
+await t('WAV export with hundreds of cuts reads the audio through once', async () => {
+  const a = synth(120, [[0, 120, 0.3]]);
+  const e = new Edits(120);
+  for (let s = 1; s < 119; s += 0.4) e.add(s, s + 0.15);
+  const src = new MemorySource([a], SR);
+  let reads = 0, samples = 0;
+  const counted = { ...src, sampleRate: SR, numberOfChannels: 1, length: a.length,
+    read: (x, y) => { reads++; samples += y - x; return src.read(x, y); } };
+  const blob = await renderWav(counted, e.kept());
+  assert.ok(e.cuts.length > 250, `${e.cuts.length} cuts`);
+  assert.ok(reads < 20, `${reads} reads`);
+  assert.ok(samples < a.length * 1.3, `read ${(samples / a.length).toFixed(2)}x the audio`);
+  assert.equal((blob.size - 44) / 2, e.kept().reduce((n, g) => n + Math.min(a.length, Math.round(g.end * SR)) - Math.round(g.start * SR), 0));
+  // And it's the right audio in the right place: away from the crossfades,
+  // every kept sample is the original's.
+  const out = new Int16Array(await blob.slice(44).arrayBuffer());
+  const xf = Math.round(0.012 * SR) + 1;
+  let o = 0, bad = 0;
+  for (const g of e.kept()) {
+    const s0 = Math.round(g.start * SR), s1 = Math.min(a.length, Math.round(g.end * SR));
+    for (let i = s0 + xf; i < s1 - xf; i++) {
+      const v = Math.max(-1, Math.min(1, a[i]));
+      if (Math.abs(out[o + i - s0] - Math.trunc(v < 0 ? v * 0x8000 : v * 0x7fff)) > 1) bad++;
+    }
+    o += s1 - s0;
+  }
+  assert.equal(bad, 0, `${bad} samples differ`);
+});
+
 await t('edited VTT drops cut words and shifts the rest', () => {
   const { words } = parseCaptions(ROLLING);
   words.forEach((w, i) => { w.end = (words[i + 1]?.start ?? 5) - 0.05; });

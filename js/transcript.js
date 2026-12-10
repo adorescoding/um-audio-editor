@@ -134,13 +134,16 @@ export class Transcript {
     this.anchor = i;
     this.markRange(i, i);
     // A highlighted word: make its spot current. Otherwise just move there.
+    // Either way, if it's playing it carries on playing from the new spot.
+    const playing = app.player.playing;
     const it = app.items.find((x) => x.kind === 'word' && i >= x.first && i <= x.last && category(x.cat)?.show);
-    if (it) { goTo(it, { play: false }); return; }
+    if (it) { goTo(it, { play: false }); if (playing) emit('seek'); return; }
     app.playhead = w.start;
     app.selection = null;
     const span = app.view.end - app.view.start;
     if (w.start < app.view.start || w.start > app.view.end) setView(w.start - span / 3, w.start - span / 3 + span);
     emit('selection');
+    if (playing) emit('seek');
   }
 
   markRange(a, b) {
