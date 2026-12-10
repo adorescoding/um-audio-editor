@@ -23,15 +23,20 @@ export const DEFAULT_SETTINGS = {
 };
 
 export const DEFAULT_LISTS = [
-  { id: 'fillers', name: 'Fillers', color: '#e8a33d', show: true,
+  { id: 'fillers', name: 'Fillers', color: '#ffc93c', show: true,
     terms: ['um', 'umm*', 'uh', 'uhh*', 'uhm', 'erm', 'er', 'ah', 'hmm*', 'mm'] },
-  { id: 'tics', name: 'Verbal tics', color: '#9a6fe0', show: true,
+  { id: 'tics', name: 'Verbal tics', color: '#00a88f', show: true,
     terms: ['like', 'you know', 'i mean', 'kind of', 'sort of', 'basically', 'literally', 'actually'] },
 ];
 
-export const SOUND_COLOR = '#e0607e';
-export const BREATH_COLOR = '#3fa7b8';
-export const PAUSE_COLOR = '#4d84e8';
+// The starting lists' colours before the Zine restyle. Saved lists that
+// still have one get the new colour; a colour someone picked is kept.
+const OLD_LIST_COLORS = { '#e8a33d': '#ffc93c', '#9a6fe0': '#00a88f' };
+
+// Keep in step with .marker-* in style.css.
+export const SOUND_COLOR = '#ff7a29';
+export const BREATH_COLOR = '#8c6cff';
+export const PAUSE_COLOR = '#3355ff';
 
 function read(key, fallback) {
   try {
@@ -56,7 +61,9 @@ export function saveSettings(s) {
 
 export function loadLists() {
   const l = read(LISTS_KEY, null);
-  return Array.isArray(l) && l.length ? l : structuredClone(DEFAULT_LISTS);
+  if (!Array.isArray(l) || !l.length) return structuredClone(DEFAULT_LISTS);
+  for (const list of l) if (OLD_LIST_COLORS[list.color]) list.color = OLD_LIST_COLORS[list.color];
+  return l;
 }
 
 export function saveLists(l) { localStorage.setItem(LISTS_KEY, JSON.stringify(l)); }

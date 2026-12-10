@@ -102,6 +102,8 @@ function showEditor() {
   sidebar.show('review');
   updateTop();
   applyLayout();
+  // The canvases draw their labels in the page font; redraw if it was still loading.
+  document.fonts?.ready.then(applyLayout);
 }
 
 function wireEditor() {
@@ -345,7 +347,7 @@ $('projectInput').addEventListener('change', async (e) => {
   if (!f) return;
   try {
     const d = JSON.parse(await f.text());
-    if (d.app !== 'podcast-editor') throw new Error("That isn't a Podcast Editor project file.");
+    if (d.app !== 'podcast-editor') throw new Error("That isn't a project backup from this editor.");
     if (d.file && d.file !== app.file.name && !confirm(`That project was for "${d.file}", but "${app.file.name}" is open. Use it anyway?`)) return;
     applyProjectData(d);
     $('expStatus').textContent = `Opened: ${d.cuts?.length ?? 0} cuts.`;

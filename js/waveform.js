@@ -9,7 +9,7 @@
 
 import { app, emit, on, setView, category, itemStatus, fmtTime, threshold, itemByKey } from './app.js';
 
-const CUT = '#d64545';
+const CUT = '#ff3d7f';
 
 // In the vertical layout time runs down the screen instead of across. The
 // drawing code is written for "time along x"; for vertical it gets a
@@ -69,9 +69,9 @@ function drawWave(g, x0, w, top, h, t0, t1, alphaFor) {
     const a = alphaFor ? alphaFor(t0 + (px + 0.5) * (t1 - t0) / w) : 1;
     const yp = yOf(pkDb), yr = yOf(rms);
     g.globalAlpha = a;
-    g.fillStyle = '#9fb3c8';
+    g.fillStyle = '#ffb3cd';
     g.fillRect(x0 + px, mid - yp, 1, yp * 2 || 1);
-    g.fillStyle = '#3d5a80';
+    g.fillStyle = '#3355ff';
     g.fillRect(x0 + px, mid - yr, 1, yr * 2 || 1);
   }
   g.globalAlpha = 1;
@@ -83,7 +83,7 @@ function hatchPattern(g) {
   const c = document.createElement('canvas');
   c.width = c.height = 8;
   const x = c.getContext('2d');
-  x.strokeStyle = 'rgba(214,69,69,0.45)';
+  x.strokeStyle = 'rgba(255,61,127,0.55)';
   x.lineWidth = 1.5;
   x.beginPath(); x.moveTo(0, 8); x.lineTo(8, 0); x.stroke();
   hatch = g.createPattern(c, 'repeat');
@@ -138,13 +138,13 @@ export class Overview {
       this.cache = { canvas: off, w, h, lo: dbScale().lo, V };
     }
     g.clearRect(0, 0, w, h);
-    g.fillStyle = '#f6f8fb'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f4efe4'; g.fillRect(0, 0, w, h);
     // Copied pixel for pixel: under the swapped transform it would flip.
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.cache.canvas, 0, 0); g.restore();
 
     // Cuts
     for (const c of app.edits.cuts) {
-      g.fillStyle = 'rgba(214,69,69,0.35)';
+      g.fillStyle = 'rgba(255,61,127,0.4)';
       g.fillRect(x(c.start), 10, Math.max(1, x(c.end) - x(c.start)), h - 12);
     }
     // Found spots as ticks along the top
@@ -163,7 +163,7 @@ export class Overview {
     if (app.settings.level.enabled && app.level) {
       const gain = app.level.gain, n = gain.length;
       const mid = 10 + (h - 12) / 2;
-      g.strokeStyle = '#2a9d5c'; g.lineWidth = 1.5;
+      g.strokeStyle = '#00a88f'; g.lineWidth = 1.5;
       g.beginPath();
       for (let px = 0; px <= w; px += 2) {
         const v = gain[Math.min(n - 1, Math.floor(px / w * n))];
@@ -176,9 +176,9 @@ export class Overview {
 
     // View box
     const vx = x(app.view.start), vw = Math.max(3, x(app.view.end) - vx);
-    g.fillStyle = 'rgba(40,60,90,0.08)';
+    g.fillStyle = 'rgba(255,201,60,0.25)';
     g.fillRect(vx, 0, vw, h);
-    g.strokeStyle = '#28405e'; g.lineWidth = 1.5;
+    g.strokeStyle = '#161616'; g.lineWidth = 1.5;
     g.strokeRect(vx + 0.75, 0.75, vw - 1.5, h - 1.5);
     this.drawPlayhead(g, w, h);
   }
@@ -186,7 +186,7 @@ export class Overview {
   drawPlayhead(g, w, h) {
     const t = app.player.position() ?? app.playhead;
     const px = t / app.duration * w;
-    g.fillStyle = '#111';
+    g.fillStyle = '#161616';
     g.fillRect(px - 0.75, 0, 1.5, h);
   }
 }
@@ -380,7 +380,7 @@ export class Detail {
     const top = 14, waveH = h - top - wordsH - 4;
 
     g.clearRect(0, 0, w, h);
-    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fffbf2'; g.fillRect(0, 0, w, h);
 
     // Found spots: a band behind the wave and a bar on top.
     const cur = itemByKey(app.current);
@@ -404,11 +404,11 @@ export class Detail {
     const span = t1 - t0;
     const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
     const gridStep = steps.find((s) => span / s <= 12) ?? 1200;
-    g.fillStyle = '#8795a8'; g.font = '10px system-ui, sans-serif';
+    g.fillStyle = '#7a7a7a'; g.font = '10px "Space Grotesk", system-ui, sans-serif';
     for (let t = Math.ceil(t0 / gridStep) * gridStep; t <= t1; t += gridStep) {
       const px = Math.round(x(t)) + 0.5;
-      g.fillStyle = '#eef1f5'; g.fillRect(px, top, 1, waveH);
-      g.fillStyle = '#8795a8';
+      g.fillStyle = '#ece4d2'; g.fillRect(px, top, 1, waveH);
+      g.fillStyle = '#7a7a7a';
       V ? text(fmtTime(t, gridStep < 1), px + 2, top + 2) : text(fmtTime(t, gridStep < 1), px + 3, top + 10);
     }
 
@@ -420,7 +420,7 @@ export class Detail {
     const th = threshold();
     const ty = Math.max(0, Math.min(1, (th - lo) / (hi - lo))) * waveH / 2;
     const mid = top + waveH / 2;
-    g.setLineDash([4, 4]); g.strokeStyle = 'rgba(77,132,232,0.8)'; g.lineWidth = 1;
+    g.setLineDash([4, 4]); g.strokeStyle = 'rgba(0,168,143,0.9)'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(0, mid - ty); g.lineTo(w, mid - ty); g.moveTo(0, mid + ty); g.lineTo(w, mid + ty); g.stroke();
     g.setLineDash([]);
 
@@ -431,19 +431,19 @@ export class Detail {
       const sel = c.id === app.selectedCut;
       g.fillStyle = hatchPattern(g);
       g.fillRect(xs, top, xe - xs, waveH);
-      g.fillStyle = sel ? 'rgba(214,69,69,0.16)' : 'rgba(214,69,69,0.08)';
+      g.fillStyle = sel ? 'rgba(255,61,127,0.18)' : 'rgba(255,61,127,0.1)';
       g.fillRect(xs, top, xe - xs, waveH);
       for (const hx of [xs, xe]) {
         g.fillStyle = CUT;
         g.fillRect(hx - 1, top, 2, waveH);
         // The grip
         g.fillRect(hx - 4, mid - 14, 8, 28);
-        g.fillStyle = '#fff';
+        g.fillStyle = '#fffbf2';
         g.fillRect(hx - 1.5, mid - 8, 1, 16);
         g.fillRect(hx + 0.5, mid - 8, 1, 16);
       }
       if (xe - xs > (V ? 16 : 46)) {
-        g.fillStyle = CUT; g.font = '600 10px system-ui, sans-serif';
+        g.fillStyle = CUT; g.font = '600 10px "Space Grotesk", system-ui, sans-serif';
         const label = `cut ${(c.end - c.start).toFixed(2)}s`;
         V ? text(label, xs + 3, top + waveH - 48) : text(label, xs + 6, top + waveH - 6);
       }
@@ -452,17 +452,17 @@ export class Detail {
     // Selection
     if (app.selection) {
       const xs = x(app.selection.start), xe = x(app.selection.end);
-      g.fillStyle = 'rgba(40,110,220,0.16)';
+      g.fillStyle = 'rgba(255,201,60,0.35)';
       g.fillRect(xs, top, xe - xs, waveH);
-      g.fillStyle = '#286edc';
+      g.fillStyle = '#161616';
       for (const hx of [xs, xe]) { g.fillRect(hx - 1, top, 2, waveH); g.fillRect(hx - 4, mid - 10, 8, 20); }
     }
 
     // Words along the bottom
     if (wordsH) {
       const y = h - wordsH;
-      g.fillStyle = '#f6f8fb'; g.fillRect(0, y, w, wordsH);
-      g.font = V ? '11.5px system-ui, sans-serif' : '12px system-ui, sans-serif';
+      g.fillStyle = '#f4efe4'; g.fillRect(0, y, w, wordsH);
+      g.font = V ? '11.5px "Space Grotesk", system-ui, sans-serif' : '12px "Space Grotesk", system-ui, sans-serif';
       let lastRight = -Infinity;
       const catColor = new Map();
       for (const cat of app.categories) if (cat.kind === 'word' && cat.show) for (const it of cat.items) for (let k = it.first; k <= it.last; k++) catColor.set(k, cat.color);
@@ -476,13 +476,13 @@ export class Detail {
         const col = catColor.get(k);
         const cut = app.edits.cutAt((wd.start + (wd.end ?? wd.start)) / 2);
         if (col) { g.fillStyle = col; g.globalAlpha = 0.25; g.fillRect(xs, y + 2, Math.max(2, xe - xs), wordsH - 4); g.globalAlpha = 1; }
-        g.fillStyle = '#c5cfdb'; g.fillRect(xs, y + 2, 1, wordsH - 4);
+        g.fillStyle = '#cfc6b4'; g.fillRect(xs, y + 2, 1, wordsH - 4);
         const tw = g.measureText(wd.text).width;
         // How much of the time axis the label takes: its width across, or
         // one line of text down.
         const extent = V ? 13 : tw;
         if (xs + 3 > lastRight + (V ? 1 : 4)) {
-          g.fillStyle = cut ? '#b9a0a0' : '#243447';
+          g.fillStyle = cut ? '#aaa' : '#161616';
           if (V) {
             text(wd.text, xs + 1, y + 5);
             if (cut) { g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillRect(y + 5, xs + 7, Math.min(tw, wordsH - 8), 1); g.restore(); }
@@ -503,7 +503,7 @@ export class Detail {
     const pt = app.player.position() ?? app.playhead;
     if (pt >= t0 && pt <= t1) {
       const px = x(pt);
-      g.fillStyle = '#111'; g.fillRect(px - 1, 0, 2, h);
+      g.fillStyle = '#161616'; g.fillRect(px - 1, 0, 2, h);
       g.beginPath(); g.moveTo(px - 5, 0); g.lineTo(px + 5, 0); g.lineTo(px, 6); g.fill();
     }
   }

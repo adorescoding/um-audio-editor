@@ -1,4 +1,4 @@
-# Podcast Editor
+# The, Um... Audio Editor
 
 A web page for cleaning up a podcast episode: it finds the ums, likes and long
 pauses, lets you listen to each one, and cuts the ones you don't want. It can
@@ -22,11 +22,11 @@ as-is on GitHub Pages.
      one spot at a time. Each spot plays as you reach it, and <kbd>C</kbd>
      cuts it.
 3. **Waveform:** drag across it to select, then press <kbd>X</kbd> to cut. Drag
-   a cut's red handles to move its edges. Ctrl+scroll zooms. The dashed blue
+   a cut's pink handles to move its edges. Ctrl+scroll zooms. The dashed teal
    line is the silence level.
 4. **Transcript:** click a word to jump to it, and shift-click a second word
    to select everything in between. Cut words are struck through. The coloured
-   pills are pauses (blue), sounds with no word (pink, "um?"), and breaths.
+   pills are pauses (blue), sounds with no word (orange, "um?"), and breaths.
 5. **Hear cuts** (or <kbd>H</kbd>) switches playback between the edit and the
    original.
 6. **Export:**

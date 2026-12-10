@@ -214,7 +214,8 @@ export class Sidebar {
       });
     });
     p.querySelector('[data-act=add-list]').addEventListener('click', () => {
-      const hues = ['#2f9e7a', '#d9622b', '#c2418f', '#5c7cfa', '#8a8f1f'];
+      // More riso-style inks, distinct from the built-in lists' colours.
+      const hues = ['#ff6c2f', '#c86bfa', '#7bc043', '#e8423f', '#2fb4e0'];
       app.lists.push({ id: `list${Date.now()}`, name: 'My words', color: hues[app.lists.length % hues.length], show: true, terms: [] });
       save(); this.renderLists();
       const inputs = this.panes.lists.querySelectorAll('section.list form input');
@@ -235,7 +236,7 @@ export class Sidebar {
     p.innerHTML = `
       <h3>What counts as silence</h3>
       <p class="hint">Recordings are never truly silent: there's always some hiss or room noise. Anything quieter than this
-        line counts as silence. It's the dashed blue line on the waveform.</p>
+        line counts as silence. It's the dashed teal line on the waveform.</p>
       <canvas id="hist" class="hist"></canvas>
       <div class="field"><label><span>Silence level</span> <b id="thVal">${th} dB</b></label>
         <input type="range" id="th" min="-95" max="-20" step="1" value="${th}">
@@ -304,12 +305,12 @@ export class Sidebar {
     const x = (db) => (db - lo) / (hi - lo) * W;
     for (let b = 0; b < bins; b++) {
       const db = lo + (b + 0.5) * (hi - lo) / bins;
-      g.fillStyle = db < th ? '#9cb9ee' : '#3d5a80';
+      g.fillStyle = db < th ? '#ffb3cd' : '#3355ff';
       const bh = Math.sqrt(h[b] / max) * (H - 16);
       g.fillRect(x(lo + b * (hi - lo) / bins), H - 14 - bh, W / bins - 0.5, bh);
     }
-    g.fillStyle = '#4d84e8'; g.fillRect(x(th) - 1, 0, 2, H - 14);
-    g.font = '10px system-ui, sans-serif'; g.fillStyle = '#5b6b80';
+    g.fillStyle = '#00a88f'; g.fillRect(x(th) - 1, 0, 2, H - 14);
+    g.font = '10px "Space Grotesk", system-ui, sans-serif'; g.fillStyle = '#555';
     g.fillText('silence', 4, H - 3);
     g.textAlign = 'right'; g.fillText('talking', W - 4, H - 3);
   }
