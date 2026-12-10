@@ -113,7 +113,7 @@ function wireEditor() {
   $('zoomOut').addEventListener('click', () => detail.zoom(1 / 0.6));
   $('helpBtn').addEventListener('click', () => $('helpDlg').showModal());
   $('layoutBtn').addEventListener('click', () => {
-    updateSettings({ layout: app.settings.layout === 'vertical' ? 'horizontal' : 'vertical' });
+    updateSettings({ layout: app.settings.layout === 'vertical' ? 'horizontal' : 'vertical', layoutChosen: true });
     applyLayout();
   });
   $('exportBtn').addEventListener('click', openExport);

@@ -14,7 +14,8 @@ export const DEFAULT_SETTINGS = {
   fillerWithinDb: 14,      // untranscribed sound this close to speech level = possible filler
   wordPad: 0.03,           // extra trimmed around a cut word, seconds
   autoPlayNext: true,      // Next/Prev plays the spot
-  layout: 'horizontal',    // or 'vertical': waveforms as columns down the left
+  layout: 'vertical',      // waveforms as columns down the left, or 'horizontal' across the top
+  layoutChosen: false,     // true once the Layout button has been used
   showBreaths: false,
   showSounds: true,
   showPauses: true,
@@ -41,6 +42,9 @@ function read(key, fallback) {
 
 export function loadSettings() {
   const s = read(SETTINGS_KEY, {});
+  // Every save stores the whole settings object, so older saves carry the
+  // old 'horizontal' default. Keep a saved layout only if it was picked.
+  if (!s.layoutChosen) delete s.layout;
   return { ...structuredClone(DEFAULT_SETTINGS), ...s, level: { ...DEFAULT_SETTINGS.level, ...(s.level || {}) } };
 }
 
