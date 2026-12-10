@@ -81,12 +81,16 @@ limits on how far. Changes ramp smoothly, and peaks are never pushed past
 
 ## Limits
 
-- The whole episode is decoded into memory: about 1.4 GB for an hour of
-  48 kHz stereo. Two hours is fine on most laptops but slow on old ones.
-- Files over 1.5 GB are refused, because browsers can't read them in one
-  piece. For a video, export just the audio first.
+- The audio is never held in memory whole. Opening reads the file through
+  once to measure it (a few seconds for a 15-minute episode). After that,
+  playing and exporting decode just the part they need, straight from the
+  file. So a 2-hour recording is no harder on memory than a 2-minute one.
+- That works for M4A/MP4 (AAC or MP3 inside), MP3, WAV and AIFF. Other
+  formats (Ogg, FLAC, WebM…) are decoded whole, which is fine when they're
+  short; save a long one as M4A or MP3 first.
 - Export is 16-bit WAV, about 10 MB a minute for stereo. Browsers have no
-  built-in MP3 encoder.
+  built-in MP3 encoder. In Chrome and Edge it's written straight to the file
+  you choose; elsewhere it's gathered into a download.
 
 ## Running it locally
 
@@ -119,7 +123,8 @@ No `npm install` is needed: there are no dependencies.
 | `js/edits.js` | The cut list, undo, time mapping (pure) |
 | `js/level.js` | Volume levelling (pure) |
 | `js/export.js` | WAV with crossfades, Audacity labels, re-timed VTT (pure) |
-| `js/player.js` | Web Audio playback of the edit |
+| `js/source.js` | Reading audio from the file a piece at a time: MP4/M4A, MP3, WAV, AIFF |
+| `js/player.js` | Web Audio playback of the edit, decoded as it plays |
 | `js/waveform.js` | The overview and the editable waveform |
 | `js/transcript.js`, `js/sidebar.js` | The transcript and the right-hand panel |
 | `js/settings.js` | Defaults, and saving to the browser |

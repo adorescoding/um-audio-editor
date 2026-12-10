@@ -8,88 +8,85 @@ import { gainAt } from './level.js';
 // Equal-power crossfade at every join, so a cut never clicks.
 export const DEFAULT_XFADE = 0.012;
 
-// Render kept segments of `channels` (Float32Arrays) to 16-bit PCM WAV.
-// Built in pieces so a long episode never needs one huge buffer.
+const PIECE_SECONDS = 10;   // audio read and written at a time
+
+// Render the kept segments of `source` (see source.js) to 16-bit PCM WAV,
+// reading and writing it a piece at a time so a long episode never needs to
+// be in memory whole. Each piece goes to `write(arrayBuffer)` if given (a
+// file on disk); otherwise the pieces are gathered into the returned Blob.
 // `onProgress(fraction)` is awaited between pieces so the page stays live.
-export async function renderWav(channels, sampleRate, segments, { gain = null, hop = 0.01, xfade = DEFAULT_XFADE, onProgress } = {}) {
-  const nc = channels.length;
-  const total = segments.reduce((s, g) => s + Math.round((g.end - g.start) * sampleRate), 0);
+export async function renderWav(source, segments, { gain = null, hop = 0.01, xfade = DEFAULT_XFADE, onProgress, write } = {}) {
+  const sr = source.sampleRate, nc = source.numberOfChannels, len = source.length;
+  const segs = segments
+    .map((g) => ({ a: Math.round(g.start * sr), b: Math.min(len, Math.round(g.end * sr)) }))
+    .filter((g) => g.b > g.a);
+  const total = segs.reduce((s, g) => s + g.b - g.a, 0);
+
   const parts = [];
-  const PIECE = 1 << 16; // frames per written piece
+  const put = write || (async (buf) => { parts.push(buf); });
+  await put(wavHeader(total, nc, sr));
 
   // Samples held back from the previous segment's tail, already faded out,
   // to be summed into the next segment's faded-in head.
   let carry = null;
-  let written = 0;
-  let sinceYield = 0;
+  let done = 0;
+  const step = PIECE_SECONDS * sr;
 
-  const out = new Int16Array(PIECE * nc);
-  let outPos = 0;
-  const flush = () => {
-    if (!outPos) return;
-    parts.push(out.slice(0, outPos * nc).buffer);
-    written += outPos;
-    outPos = 0;
-  };
-  const push = (frameVals) => {
-    for (let c = 0; c < nc; c++) {
-      let v = frameVals[c];
-      if (v > 1) v = 1; else if (v < -1) v = -1;
-      out[outPos * nc + c] = v < 0 ? v * 0x8000 : v * 0x7fff;
-    }
-    outPos++;
-    if (outPos === PIECE) flush();
-  };
-
-  const frame = new Float32Array(nc);
-  for (let k = 0; k < segments.length; k++) {
-    const seg = segments[k];
-    const a = Math.round(seg.start * sampleRate);
-    const b = Math.min(channels[0].length, Math.round(seg.end * sampleRate));
-    const len = b - a;
-    if (len <= 0) continue;
-    const xf = Math.min(Math.round(xfade * sampleRate), Math.floor(len / 2));
-    const isFirst = carry === null, isLast = k === segments.length - 1;
-    const headN = isFirst ? 0 : Math.min(xf, carry.length / nc);
+  for (let k = 0; k < segs.length; k++) {
+    const { a, b } = segs[k];
+    const xf = Math.min(Math.round(xfade * sr), Math.floor((b - a) / 2));
+    const isLast = k === segs.length - 1;
+    const headN = carry ? Math.min(xf, carry[0].length) : 0;
     // The fade-out runs past the segment's end, into the cut, so the output
     // is exactly as long as the kept segments add up to and times computed
     // by Edits.toEdited stay true however many cuts there are.
-    const tailN = isLast ? 0 : Math.min(xf, channels[0].length - b);
+    const tailN = isLast ? 0 : Math.min(xf, len - b);
 
-    for (let i = 0; i < len; i++) {
-      const s = a + i;
-      const g = gain ? gainAt(gain, hop, s / sampleRate) : 1;
-      for (let c = 0; c < nc; c++) frame[c] = channels[c][s] * g;
-      if (i < headN) {
-        const w = Math.sin((i + 0.5) / headN * Math.PI / 2);
-        for (let c = 0; c < nc; c++) frame[c] = frame[c] * w + carry[i * nc + c];
+    for (let p = a; p < b; p += step) {
+      const q = Math.min(b, p + step), n = q - p;
+      const data = await source.read(p, q);
+      const out = new Int16Array(n * nc);
+      for (let i = 0; i < n; i++) {
+        const s = p + i, h = s - a;
+        const g = gain ? gainAt(gain, hop, s / sr) : 1;
+        const w = h < headN ? Math.sin((h + 0.5) / headN * Math.PI / 2) : 1;
+        for (let c = 0; c < nc; c++) {
+          let v = data[c][i] * g;
+          if (h < headN) v = v * w + carry[c][h];
+          if (v > 1) v = 1; else if (v < -1) v = -1;
+          out[i * nc + c] = v < 0 ? v * 0x8000 : v * 0x7fff;
+        }
       }
-      push(frame);
-      if (++sinceYield >= 1 << 20) {
-        sinceYield = 0;
-        if (onProgress) await onProgress((written + outPos) / total);
-      }
+      await put(out.buffer);
+      done += n;
+      if (onProgress) await onProgress(done / total);
     }
-    carry = new Float32Array(tailN * nc);
+
+    const tail = tailN ? await source.read(b, b + tailN) : null;
+    carry = Array.from({ length: nc }, () => new Float32Array(tailN));
     for (let i = 0; i < tailN; i++) {
       const s = b + i;
-      const g = gain ? gainAt(gain, hop, s / sampleRate) : 1;
+      const g = gain ? gainAt(gain, hop, s / sr) : 1;
       const w = Math.cos((i + 0.5) / tailN * Math.PI / 2);
-      for (let c = 0; c < nc; c++) carry[i * nc + c] = channels[c][s] * g * w;
+      for (let c = 0; c < nc; c++) carry[c][i] = tail[c][i] * g * w;
     }
   }
-  flush();
+  if (onProgress) await onProgress(1);
+  return write ? null : new Blob(parts, { type: 'audio/wav' });
+}
 
-  const dataBytes = written * nc * 2;
+function wavHeader(frames, nc, sr) {
+  const dataBytes = frames * nc * 2;
   const header = new DataView(new ArrayBuffer(44));
   const str = (o, s) => { for (let i = 0; i < s.length; i++) header.setUint8(o + i, s.charCodeAt(i)); };
-  str(0, 'RIFF'); header.setUint32(4, 36 + dataBytes, true); str(8, 'WAVE');
+  // Over 4 GB the sizes can't be written; players read to the end then.
+  const cap = (n) => Math.min(n, 0xffffffff);
+  str(0, 'RIFF'); header.setUint32(4, cap(36 + dataBytes), true); str(8, 'WAVE');
   str(12, 'fmt '); header.setUint32(16, 16, true); header.setUint16(20, 1, true);
-  header.setUint16(22, nc, true); header.setUint32(24, sampleRate, true);
-  header.setUint32(28, sampleRate * nc * 2, true); header.setUint16(32, nc * 2, true);
-  header.setUint16(34, 16, true); str(36, 'data'); header.setUint32(40, dataBytes, true);
-  if (onProgress) await onProgress(1);
-  return new Blob([header.buffer, ...parts], { type: 'audio/wav' });
+  header.setUint16(22, nc, true); header.setUint32(24, sr, true);
+  header.setUint32(28, sr * nc * 2, true); header.setUint16(32, nc * 2, true);
+  header.setUint16(34, 16, true); str(36, 'data'); header.setUint32(40, cap(dataBytes), true);
+  return header.buffer;
 }
 
 // Audacity label track: "start<TAB>end<TAB>label" per line, seconds.

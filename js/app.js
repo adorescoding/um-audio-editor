@@ -2,16 +2,17 @@
 // (waveform, transcript, sidebar) read from `app` and call these; they
 // redraw on the 'change' events fired through `app.on`.
 
-import { computeEnvelope, estimateLevels, findSilences, fillWordEnds, snapWordsToAudio, findUntranscribed, findTerms } from './analysis.js';
+import { estimateLevels, findSilences, fillWordEnds, snapWordsToAudio, findUntranscribed, findTerms } from './analysis.js';
 import { Edits } from './edits.js';
 import { planLevel } from './level.js';
 import { Player } from './player.js';
+import { loadAudio } from './source.js';
 import { loadSettings, saveSettings, loadLists, saveLists, loadProject, saveProject,
   SOUND_COLOR, BREATH_COLOR, PAUSE_COLOR } from './settings.js';
 
 export const app = {
   file: null, captionsName: null,
-  buffer: null, channels: null, sampleRate: 0, duration: 0,
+  source: null, sampleRate: 0, duration: 0,
   env: null, levels: null,
   words: [], wordStarts: [], format: null,
   settings: loadSettings(),
@@ -36,28 +37,26 @@ export function emit(ev, data) { for (const fn of app.listeners[ev] || []) fn(da
 
 // ── Opening ────────────────────────────────────────────────────────────
 
-export async function openEpisode(audioFile, captionsText, captionsName, onStatus) {
+export async function openEpisode(audioFile, captionsText, captionsName, onStatus, { prefer } = {}) {
   app.player.stop();
-  onStatus?.('Reading the audio file…');
-  const bytes = await audioFile.arrayBuffer();
-  onStatus?.('Decoding the audio (a long episode can take a little while)…');
-  const ctx = app.player.ensureContext();
-  let buffer;
-  try {
-    buffer = await ctx.decodeAudioData(bytes);
-  } catch {
-    throw new Error("This browser couldn't read that audio file. Try saving it as MP3 or WAV first.");
-  }
+  onStatus?.('Reading the audio…');
+  // Read through once to measure it; the audio itself isn't kept (see source.js).
+  let shown = -1;
+  const { source, env } = await loadAudio(audioFile, {
+    prefer,
+    onProgress: async (f, text) => {
+      const pct = Math.floor(f * 100);
+      if (text) onStatus?.(text);
+      else if (pct !== shown) { shown = pct; onStatus?.(`Reading the audio… ${pct}%`); }
+    },
+  });
   app.file = audioFile;
-  app.buffer = buffer;
-  app.player.buffer = buffer;
-  app.channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
-  app.sampleRate = buffer.sampleRate;
-  app.duration = buffer.duration;
-
-  onStatus?.('Measuring loudness…');
-  await tick();
-  app.env = computeEnvelope(app.channels, app.sampleRate);
+  app.source = source;
+  app.player.source = source;
+  app.player.ensureContext(source.sampleRate);
+  app.sampleRate = source.sampleRate;
+  app.duration = source.duration;
+  app.env = env;
   app.levels = estimateLevels(app.env);
 
   app.words = [];

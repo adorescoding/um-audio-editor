@@ -11,7 +11,6 @@ import { renderWav, audacityLabels, editedVtt } from './export.js';
 import { forgetProject } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
-const MAX_BYTES = 1.5e9;
 
 // ── Start screen ───────────────────────────────────────────────────────
 
@@ -51,16 +50,12 @@ $('openBtn').addEventListener('click', open);
 async function open() {
   const status = $('startStatus');
   status.classList.remove('error');
-  if (audioFile.size > MAX_BYTES) {
-    status.classList.add('error');
-    status.textContent = `That file is ${(audioFile.size / 1e9).toFixed(1)} GB, which is more than a browser can load at once. ` +
-      'If it\'s a video, export just the audio from it first (an MP3 or M4A of a long episode is usually under 200 MB).';
-    return;
-  }
   $('openBtn').disabled = true;
   try {
     const capsText = capsFile ? await capsFile.text() : null;
-    const { restored } = await openEpisode(audioFile, capsText, capsFile?.name, (s) => { status.textContent = s; });
+    // ?decode=legacy or ?decode=whole forces the fallback readers, for testing.
+    const prefer = new URLSearchParams(location.search).get('decode') || undefined;
+    const { restored } = await openEpisode(audioFile, capsText, capsFile?.name, (s) => { status.textContent = s; }, { prefer });
     showEditor();
     if (restored?.cuts?.length) {
       toast(`Picked up where you left off (${restored.cuts.length} cut${restored.cuts.length === 1 ? '' : 's'}, saved ${new Date(restored.savedAt).toLocaleString()}).`,
@@ -292,17 +287,36 @@ function openExport() {
 $('expWav').addEventListener('click', async (e) => {
   const btn = e.currentTarget;
   const status = $('expStatus');
+  const name = `${baseName()} (edited).wav`;
+  // Where the browser can save straight to a file (Chrome, Edge), the audio
+  // is written as it's made and never held in memory; elsewhere it's
+  // gathered into one download.
+  let handle = null;
+  if (window.showSaveFilePicker) {
+    try {
+      handle = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'WAV audio', accept: { 'audio/wav': ['.wav'] } }] });
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      handle = null;
+    }
+  }
   btn.disabled = true;
+  let stream = null;
   try {
     const gain = app.settings.level.enabled && app.level ? app.level.gain : null;
-    const blob = await renderWav(app.channels, app.sampleRate, app.edits.kept(), {
+    stream = handle ? await handle.createWritable() : null;
+    let bytes = 0;
+    const blob = await renderWav(app.source, app.edits.kept(), {
       gain, hop: app.env.hop,
+      write: stream ? async (buf) => { bytes += buf.byteLength; await stream.write(buf); } : undefined,
       onProgress: async (f) => { status.textContent = `Building the audio… ${Math.round(f * 100)}%`; await new Promise((r) => setTimeout(r, 0)); },
     });
-    download(blob, `${baseName()} (edited).wav`);
-    status.textContent = `Done: ${(blob.size / 1e6).toFixed(0)} MB, ${fmtTime(app.edits.editedDuration())} long.`;
+    if (stream) { await stream.close(); stream = null; }
+    else { bytes = blob.size; download(blob, name); }
+    status.textContent = `Done: ${(bytes / 1e6).toFixed(0)} MB, ${fmtTime(app.edits.editedDuration())} long.`;
   } catch (err) {
     console.error(err);
+    if (stream) stream.abort().catch(() => {});
     status.textContent = `Export failed: ${err.message}`;
   } finally { btn.disabled = false; }
 });

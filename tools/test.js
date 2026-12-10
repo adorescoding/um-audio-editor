@@ -2,7 +2,8 @@
 // levelling and WAV export. Synthetic audio, so it runs anywhere: npm test.
 import assert from 'assert/strict';
 import { parseCaptions, normWord } from '../js/vtt.js';
-import { computeEnvelope, estimateLevels, findSilences, fillWordEnds, findUntranscribed, findTerms, snapWordsToAudio, fillerLikeness } from '../js/analysis.js';
+import { MemorySource } from '../js/source.js';
+import { computeEnvelope, EnvelopeBuilder, estimateLevels, findSilences, fillWordEnds, findUntranscribed, findTerms, snapWordsToAudio, fillerLikeness } from '../js/analysis.js';
 import { Edits } from '../js/edits.js';
 import { planLevel } from '../js/level.js';
 import { renderWav, editedVtt, audacityLabels } from '../js/export.js';
@@ -163,7 +164,7 @@ await t('WAV export is exactly as long as the kept audio', async () => {
   const a = synth(3, [[0, 3, 0.3]]);
   const e = new Edits(3);
   e.add(1, 1.5); e.add(2, 2.25);
-  const blob = await renderWav([a, a], SR, e.kept());
+  const blob = await renderWav(new MemorySource([a, a], SR), e.kept());
   const buf = new DataView(await blob.arrayBuffer());
   assert.equal(String.fromCharCode(buf.getUint8(0), buf.getUint8(1), buf.getUint8(2), buf.getUint8(3)), 'RIFF');
   const frames = buf.getUint32(40, true) / 4;
@@ -173,6 +174,31 @@ await t('WAV export is exactly as long as the kept audio', async () => {
   for (let i = 1; i < frames; i++) { const v = buf.getInt16(44 + i * 4, true); maxJump = Math.max(maxJump, Math.abs(v - prev)); prev = v; }
   const sineSlope = 0.3 * 2 * Math.PI * 180 / SR * 32767;
   assert.ok(maxJump < sineSlope * 1.6, `jump ${maxJump} vs slope ${sineSlope.toFixed(0)}`);
+});
+
+await t('measuring piece by piece matches measuring all at once', () => {
+  const a = synth(2.3456, [[0.3, 1.1], [1.5, 2.2, 0.1]]);
+  const b = a.map((v, i) => v * 0.5 + Math.sin(i / 7) * 0.01);
+  const whole = computeEnvelope([a, b], SR);
+  const eb = new EnvelopeBuilder(SR, 2);
+  for (let p = 0, step = 997; p < a.length; p += step) eb.push([a.subarray(p, p + step), b.subarray(p, p + step)]);
+  const parts = eb.finish();
+  assert.equal(parts.frames, whole.frames);
+  for (const k of ['db', 'peak', 'zcr', 'tilt']) assert.deepEqual(parts[k], whole[k], k);
+});
+
+await t('WAV export written in pieces matches the Blob', async () => {
+  const a = synth(25, [[0, 25, 0.3]]);
+  const e = new Edits(25);
+  e.add(3, 4); e.add(12, 19.5);
+  const src = new MemorySource([a], SR);
+  const whole = new Uint8Array(await (await renderWav(src, e.kept())).arrayBuffer());
+  const pieces = [];
+  assert.equal(await renderWav(src, e.kept(), { write: async (buf) => { pieces.push(new Uint8Array(buf)); } }), null);
+  const joined = new Uint8Array(pieces.reduce((n, p) => n + p.length, 0));
+  pieces.reduce((o, p) => (joined.set(p, o), o + p.length), 0);
+  assert.deepEqual(joined, whole);
+  assert.equal(new DataView(whole.buffer).getUint32(40, true) / 2, Math.round(16.5 * SR));
 });
 
 await t('edited VTT drops cut words and shifts the rest', () => {

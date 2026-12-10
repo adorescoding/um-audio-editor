@@ -13,42 +13,96 @@ export const FLOOR_DB = -100;     // what digital silence reads as
 // rate, and the spectral tilt, the energy above ~800 Hz relative to below
 // it, in dB. Fillers are vowels and hums: few crossings, a dark tilt.
 export function computeEnvelope(channels, sampleRate) {
-  const hop = Math.round(HOP * sampleRate);
-  const len = channels[0].length;
-  const n = Math.ceil(len / hop);
-  const db = new Float32Array(n);
-  const peak = new Float32Array(n);
-  const zcr = new Float32Array(n);
-  const tilt = new Float32Array(n);
-  const nc = channels.length;
-  const a = Math.exp(-2 * Math.PI * 800 / sampleRate);
-  let lp = 0, prev = 0;
-  for (let f = 0; f < n; f++) {
-    const i0 = f * hop, i1 = Math.min(len, i0 + hop);
-    let sum = 0, pk = 0, lo = 0, hi = 0, z = 0;
-    for (let i = i0; i < i1; i++) {
-      let mono = 0;
-      for (let c = 0; c < nc; c++) {
-        const v = channels[c][i];
+  const b = new EnvelopeBuilder(sampleRate, channels.length, channels[0].length);
+  b.push(channels);
+  return b.finish();
+}
+
+// The same, fed a piece at a time as the audio is read, so a long episode
+// never has to be held in memory whole. `push` takes planar Float32Arrays
+// of equal length; pieces can be any size.
+export class EnvelopeBuilder {
+  constructor(sampleRate, numberOfChannels, expectedSamples = 0) {
+    this.hop = Math.round(HOP * sampleRate);
+    this.nc = numberOfChannels;
+    this.a = Math.exp(-2 * Math.PI * 800 / sampleRate);
+    const cap = Math.max(16, Math.ceil(expectedSamples / this.hop) + 1);
+    this.db = new Float32Array(cap);
+    this.peak = new Float32Array(cap);
+    this.zcr = new Float32Array(cap);
+    this.tilt = new Float32Array(cap);
+    this.f = 0;
+    this.lp = 0; this.prev = 0;
+    this.k = 0; this.sum = 0; this.pk = 0; this.lo = 0; this.hi = 0; this.z = 0;
+  }
+
+  push(channels) {
+    const nc = this.nc, hop = this.hop, a = this.a, len = channels[0].length;
+    let { lp, prev, k, sum, pk, lo, hi, z } = this;
+    // Mono and stereo, nearly every file, get a loop without the channel loop.
+    const c0 = channels[0], c1 = nc === 2 ? channels[1] : null;
+    for (let i = 0; i < len; i++) {
+      let mono;
+      if (nc === 1) {
+        const v = c0[i];
         sum += v * v;
         const av = v < 0 ? -v : v;
         if (av > pk) pk = av;
-        mono += v;
+        mono = v;
+      } else if (c1) {
+        const v = c0[i], w = c1[i];
+        sum += v * v + w * w;
+        const av = v < 0 ? -v : v, aw = w < 0 ? -w : w;
+        if (av > pk) pk = av;
+        if (aw > pk) pk = aw;
+        mono = (v + w) / 2;
+      } else {
+        mono = 0;
+        for (let c = 0; c < nc; c++) {
+          const v = channels[c][i];
+          sum += v * v;
+          const av = v < 0 ? -v : v;
+          if (av > pk) pk = av;
+          mono += v;
+        }
+        mono /= nc;
       }
-      mono /= nc;
       lp = a * lp + (1 - a) * mono;
       const hp = mono - lp;
       lo += lp * lp; hi += hp * hp;
       if ((mono >= 0) !== (prev >= 0)) z++;
       prev = mono;
+      if (++k === hop) {
+        this.emit(k, sum, pk, lo, hi, z);
+        k = 0; sum = 0; pk = 0; lo = 0; hi = 0; z = 0;
+      }
     }
-    const ms = sum / ((i1 - i0) * nc);
-    db[f] = ms > 1e-10 ? 10 * Math.log10(ms) : FLOOR_DB;
-    peak[f] = pk;
-    zcr[f] = z / (i1 - i0);
-    tilt[f] = 10 * Math.log10((hi + 1e-12) / (lo + 1e-12));
+    Object.assign(this, { lp, prev, k, sum, pk, lo, hi, z });
   }
-  return { db, peak, zcr, tilt, hop: HOP, frames: n };
+
+  emit(k, sum, pk, lo, hi, z) {
+    if (this.f === this.db.length) {
+      for (const key of ['db', 'peak', 'zcr', 'tilt']) {
+        const bigger = new Float32Array(this.db.length * 2);
+        bigger.set(this[key]);
+        this[key] = bigger;
+      }
+    }
+    const f = this.f++;
+    const ms = sum / (k * this.nc);
+    this.db[f] = ms > 1e-10 ? 10 * Math.log10(ms) : FLOOR_DB;
+    this.peak[f] = pk;
+    this.zcr[f] = z / k;
+    this.tilt[f] = 10 * Math.log10((hi + 1e-12) / (lo + 1e-12));
+  }
+
+  finish() {
+    if (this.k) this.emit(this.k, this.sum, this.pk, this.lo, this.hi, this.z);
+    this.k = 0;
+    const n = this.f;
+    const cut = (x) => (x.length === n ? x : x.slice(0, n));
+    return { db: cut(this.db), peak: cut(this.peak), zcr: cut(this.zcr), tilt: cut(this.tilt), hop: HOP, frames: n };
+  }
 }
 
 // How much a stretch sounds like a filler ("um", "uh", "ahh") rather than
