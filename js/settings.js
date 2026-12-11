@@ -50,13 +50,16 @@ export function loadSettings() {
   // Every save stores the whole settings object, so older saves carry the
   // old 'horizontal' default. Keep a saved layout only if it was picked.
   if (!s.layoutChosen) delete s.layout;
-  return { ...structuredClone(DEFAULT_SETTINGS), ...s, level: { ...DEFAULT_SETTINGS.level, ...(s.level || {}) } };
+  // Levelling always starts off; older saves may still have it switched on.
+  return { ...structuredClone(DEFAULT_SETTINGS), ...s, level: { ...DEFAULT_SETTINGS.level, ...(s.level || {}), enabled: false } };
 }
 
 export function saveSettings(s) {
   // The threshold is per recording; it is saved with the project instead.
+  // Levelling is switched on per session, so only its knobs are kept.
   const { thresholdDb, ...rest } = s;
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(rest));
+  const { enabled, ...level } = s.level || {};
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...rest, level }));
 }
 
 export function loadLists() {
