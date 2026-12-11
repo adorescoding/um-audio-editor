@@ -359,6 +359,7 @@ $('expProject').addEventListener('click', () => {
   download(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), `${baseName()} (project).json`);
 });
 $('impProject').addEventListener('click', () => $('projectInput').click());
+$('openProjectBtn').addEventListener('click', () => $('projectInput').click());
 $('projectInput').addEventListener('change', async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
@@ -368,8 +369,13 @@ $('projectInput').addEventListener('change', async (e) => {
     if (d.app !== 'podcast-editor') throw new Error("That isn't a project backup from this editor.");
     if (d.file && d.file !== app.file.name && !confirm(`That project was for "${d.file}", but "${app.file.name}" is open. Use it anyway?`)) return;
     applyProjectData(d);
-    $('expStatus').textContent = `Opened: ${d.cuts?.length ?? 0} cuts.`;
-  } catch (err) { $('expStatus').textContent = err.message; }
+    const msg = `Opened: ${d.cuts?.length ?? 0} cuts.`;
+    $('expStatus').textContent = msg;
+    if (!$('exportDlg').open) toast(msg);
+  } catch (err) {
+    $('expStatus').textContent = err.message;
+    if (!$('exportDlg').open) toast(err.message);
+  }
 });
 
 // ── Toast ──────────────────────────────────────────────────────────────

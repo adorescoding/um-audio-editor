@@ -38,7 +38,8 @@ as-is on GitHub Pages.
 
 Work is kept only while the tab is open: reloading, or opening the same audio
 file again in that tab, picks up where you left off. Closing the tab forgets
-it, so nothing stays on the device. Export a project backup to keep it.
+it, so nothing stays on the device. Export a project backup to keep it, and
+use **Open project…** at the top to bring it back after loading the same audio.
 
 ## What it finds
 
