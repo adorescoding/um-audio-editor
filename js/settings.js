@@ -1,7 +1,8 @@
-// Settings and word lists, kept in the browser (localStorage) so they carry
-// over between episodes. Per-episode edits are saved separately (project.js).
+// Settings start from the defaults every time the app opens and are never
+// saved. Word lists are kept in the browser (localStorage) so they carry over
+// between episodes. Per-episode edits are saved separately (project.js).
 
-const SETTINGS_KEY = 'pe:settings:v1';
+const OLD_SETTINGS_KEY = 'pe:settings:v1';   // older versions saved settings here
 const LISTS_KEY = 'pe:lists:v1';
 
 export const DEFAULT_SETTINGS = {
@@ -15,7 +16,6 @@ export const DEFAULT_SETTINGS = {
   wordPad: 0.03,           // extra trimmed around a cut word, seconds
   autoPlayNext: true,      // Next/Prev plays the spot
   layout: 'vertical',      // waveforms as columns down the left, or 'horizontal' across the top
-  layoutChosen: false,     // true once the Layout button has been used
   showBreaths: false,
   showSounds: true,
   showPauses: true,
@@ -45,22 +45,7 @@ function read(key, fallback) {
   } catch { return fallback; }
 }
 
-export function loadSettings() {
-  const s = read(SETTINGS_KEY, {});
-  // Every save stores the whole settings object, so older saves carry the
-  // old 'horizontal' default. Keep a saved layout only if it was picked.
-  if (!s.layoutChosen) delete s.layout;
-  // Levelling always starts off; older saves may still have it switched on.
-  return { ...structuredClone(DEFAULT_SETTINGS), ...s, level: { ...DEFAULT_SETTINGS.level, ...(s.level || {}), enabled: false } };
-}
-
-export function saveSettings(s) {
-  // The threshold is per recording; it is saved with the project instead.
-  // Levelling is switched on per session, so only its knobs are kept.
-  const { thresholdDb, ...rest } = s;
-  const { enabled, ...level } = s.level || {};
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...rest, level }));
-}
+export function defaultSettings() { return structuredClone(DEFAULT_SETTINGS); }
 
 export function loadLists() {
   const l = read(LISTS_KEY, null);
@@ -95,10 +80,11 @@ export function forgetProject(file) {
   try { sessionStorage.removeItem(projectKey(file)); } catch { /* storage unavailable */ }
 }
 
-// Older versions kept episodes in localStorage, which never expires. Remove
-// any left over from them.
+// Older versions kept episodes and settings in localStorage, which never
+// expires. Remove any left over from them.
 export function clearOldSavedEpisodes() {
   try {
+    localStorage.removeItem(OLD_SETTINGS_KEY);
     const old = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);

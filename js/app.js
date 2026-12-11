@@ -7,7 +7,7 @@ import { Edits } from './edits.js';
 import { planLevel } from './level.js';
 import { Player } from './player.js';
 import { loadAudio } from './source.js';
-import { loadSettings, saveSettings, loadLists, saveLists, loadProject, saveProject,
+import { defaultSettings, loadLists, saveLists, loadProject, saveProject,
   SOUND_COLOR, BREATH_COLOR, PAUSE_COLOR } from './settings.js';
 
 export const app = {
@@ -15,7 +15,7 @@ export const app = {
   source: null, sampleRate: 0, duration: 0,
   env: null, levels: null,
   words: [], wordStarts: [], format: null,
-  settings: loadSettings(),
+  settings: defaultSettings(),
   lists: loadLists(),
   categories: [],   // [{id, name, color, show, kind, items}]
   items: [],        // all found items, by time
@@ -77,7 +77,6 @@ export async function openEpisode(audioFile, captionsText, captionsName, onStatu
   app.current = null;
   app.playhead = 0;
   app.view = { start: 0, end: Math.min(app.duration, 30) };
-  app.settings = loadSettings();
   app.settings.thresholdDb = null;
 
   const saved = loadProject(audioFile);
@@ -324,7 +323,6 @@ export function setView(start, end) {
 
 export function updateSettings(patch, { reanalyze = false, relevel = false } = {}) {
   Object.assign(app.settings, patch);
-  saveSettings(app.settings);
   if (reanalyze) analyze();
   if (relevel) replanLevel();
   persist();
