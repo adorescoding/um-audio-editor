@@ -70,15 +70,37 @@ export function saveLists(l) { localStorage.setItem(LISTS_KEY, JSON.stringify(l)
 
 export function resetLists() { localStorage.removeItem(LISTS_KEY); return structuredClone(DEFAULT_LISTS); }
 
-// Per-episode autosave: cuts, skipped spots, threshold. Keyed by file name
-// and size, so opening the same file again picks up where it left off.
-export function projectKey(file) { return `pe:project:${file.name}:${file.size}`; }
+// Per-episode autosave: cuts, skipped spots, threshold. Kept only for as long
+// as the tab is open (sessionStorage), so a reload doesn't lose work but
+// nothing stays on the device once the tab is closed. Keyed by file name and
+// size, so reopening the same file in the same tab picks up where it left off.
+const PROJECT_PREFIX = 'pe:project:';
 
-export function loadProject(file) { return read(projectKey(file), null); }
+export function projectKey(file) { return `${PROJECT_PREFIX}${file.name}:${file.size}`; }
+
+export function loadProject(file) {
+  try { return JSON.parse(sessionStorage.getItem(projectKey(file))) ?? null; }
+  catch { return null; }
+}
 
 export function saveProject(file, data) {
-  try { localStorage.setItem(projectKey(file), JSON.stringify({ ...data, savedAt: Date.now() })); }
+  try { sessionStorage.setItem(projectKey(file), JSON.stringify({ ...data, savedAt: Date.now() })); }
   catch (e) { console.warn('Autosave failed', e); }
 }
 
-export function forgetProject(file) { localStorage.removeItem(projectKey(file)); }
+export function forgetProject(file) {
+  try { sessionStorage.removeItem(projectKey(file)); } catch { /* storage unavailable */ }
+}
+
+// Older versions kept episodes in localStorage, which never expires. Remove
+// any left over from them.
+export function clearOldSavedEpisodes() {
+  try {
+    const old = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(PROJECT_PREFIX)) old.push(k);
+    }
+    for (const k of old) localStorage.removeItem(k);
+  } catch { /* storage unavailable */ }
+}

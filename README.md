@@ -36,8 +36,9 @@ as-is on GitHub Pages.
    - **Edited transcript:** a VTT re-timed to the edit.
    - **Project backup:** a file to carry your work to another computer.
 
-Work saves itself in the browser. Opening the same audio file again picks up
-where you left off.
+Work is kept only while the tab is open: reloading, or opening the same audio
+file again in that tab, picks up where you left off. Closing the tab forgets
+it, so nothing stays on the device. Export a project backup to keep it.
 
 ## What it finds
 

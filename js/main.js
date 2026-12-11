@@ -8,7 +8,9 @@ import { Overview, Detail } from './waveform.js';
 import { Transcript } from './transcript.js';
 import { Sidebar } from './sidebar.js';
 import { renderWav, audacityLabels, editedVtt } from './export.js';
-import { forgetProject } from './settings.js';
+import { forgetProject, clearOldSavedEpisodes } from './settings.js';
+
+clearOldSavedEpisodes();
 
 const $ = (id) => document.getElementById(id);
 
