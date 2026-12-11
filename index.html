@@ -56,7 +56,7 @@
 <!-- ── Editor ───────────────────────────────────────────────────── -->
 <div id="editor" class="editor" hidden>
   <header class="top">
-    <div class="brand">The, Um... Audio Editor</div>
+    <button type="button" class="brand" id="brandBtn" title="Back to the start, to open another episode">The, Um... Audio Editor</button>
     <div class="file" id="fileName"></div>
     <div class="transport">
       <button class="btn icon" id="playBtn" title="Play / pause (Space)">▶</button>
@@ -69,7 +69,6 @@
     <button class="btn ghost" id="redoBtn" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
     <button class="btn ghost" id="layoutBtn" title="Switch between waveforms across the top and down the side">⇄ Layout</button>
     <button class="btn ghost" id="helpBtn" title="Keyboard shortcuts (?)">?</button>
-    <button class="btn ghost" id="closeBtn" title="Open another episode">Open episode…</button>
     <button class="btn ghost" id="openProjectBtn" title="Bring back cuts from a project backup (.json)">Open project…</button>
     <button class="btn primary" id="exportBtn">Export</button>
   </header>

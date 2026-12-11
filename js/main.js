@@ -35,7 +35,7 @@ function setFiles(files) {
 
 $('pickAudio').addEventListener('click', () => $('audioInput').click());
 $('pickCaps').addEventListener('click', () => $('capsInput').click());
-// Cleared after each pick: choosing the same file again (after Open…) would
+// Cleared after each pick: choosing the same file again (after going back to the start) would
 // otherwise fire no change event and look like nothing happened.
 $('audioInput').addEventListener('change', (e) => { setFiles(e.target.files); e.target.value = ''; });
 $('capsInput').addEventListener('change', (e) => { setFiles(e.target.files); e.target.value = ''; });
@@ -116,7 +116,7 @@ function wireEditor() {
     applyLayout();
   });
   $('exportBtn').addEventListener('click', openExport);
-  $('closeBtn').addEventListener('click', () => {
+  $('brandBtn').addEventListener('click', () => {
     stopPlayback();
     $('editor').hidden = true;
     $('start').hidden = false;
